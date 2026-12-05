@@ -3,12 +3,12 @@ name = "efikit-cli"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
-description = "Command-line front end of efikit: dumps a signature list file or a variable store file as one document of JSON."
+description = "Command-line front end of efikit: read-only dumps of UEFI signature lists, Secure Boot databases, variables and boot options as JSON or a table."
 license = "Apache-2.0"
 repository = "https://github.com/b1tninja-labs/efikit"
 keywords = ["uefi", "secure-boot", "firmware", "cli"]
 categories = ["command-line-utilities", "parser-implementations"]
-exclude = ["/target"]
+include = ["src/**", "tests/**"]
 # Same rule as the library: publishing is the owner's decision.
 publish = false
 
@@ -17,7 +17,7 @@ name = "efikit-cli"
 path = "src/main.rs"
 
 [dependencies]
-efikit = { path = ".." }
+efikit = { path = "..", version = "0.1.0" }
 
 [lints.rust]
 unsafe_code = "forbid"
