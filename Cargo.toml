@@ -27,8 +27,7 @@ include = [
     "rustfmt.toml",
     "rust-toolchain.toml",
 ]
-# Publishing is the owner's decision; nothing here may be published until they say so.
-publish = false
+# Published to crates.io on the owner's decision of 2026-12-05.
 
 [lints.rust]
 unsafe_code = "forbid"
