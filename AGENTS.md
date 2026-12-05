@@ -1,6 +1,9 @@
 # Instructions for coding agents
 
-`efikit` is a Rust crate (edition 2024, MSRV 1.85). Read `docs/layout.md` before adding modules.
+`efikit` is a Rust crate (edition 2024, MSRV 1.85). Read `docs/layout.md` before adding modules. `PLAN.md` is the scope and the
+boundaries, `ROADMAP.md` the obligation matrix
+(`Status | Obligation | Anchor | Test`, all `[open]` at M0) and `docs/sources.md` the specification spine and what is
+unverified. Neither project is registered in `PORTFOLIO.md` or `projecthub`; the coordinator does that.
 
 ## Commands
 
@@ -20,3 +23,13 @@ Run these from this directory; all four must pass before a change is done.
 - Write scratch output outside the repository; `git add -A` will commit it.
 - A test that cannot fail is not a test: break the code once, watch it fail, revert.
 - Commit messages carry no AI attribution trailer.
+- No layout, number, GUID or path from memory. The UEFI 2.11 and PI 1.9 specifications are **not in `D:eference`**;
+  `docs/sources.md` records what was read from uefi.org and what is summary-only. Cite the section there in the same
+  change as the row that uses it, and re-read any "summary" fact verbatim before building on it.
+- **The variable store layout is not specified by UEFI or PI** (`docs/sources.md`, "Not found"). Do not write `store.*`
+  from memory of EDK II; it is blocked until the source or a real NVRAM image is supplied.
+- efikit extracts signature data and never verifies it: no hashing, no PKCS #7, no X.509 (`signeddata`, `x509kit`, `pkix`).
+  PE/COFF is `coffkit`, FAT is `fatkit`, the GPT type GUIDs are `diskkit`.
+- Read-only and sans-I/O: the caller supplies bytes; never talk to firmware, `efivarfs` or the Windows API.
+- GUID byte order on disk is assumed (`EFI_GUID` as u32, u16, u16, 8 bytes) and unconfirmed by any real image.
+- Every `[open]` row has an `#[ignore]` stub in `tests/` named for its id; fill it in, never delete it.
