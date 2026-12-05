@@ -73,7 +73,13 @@ fn esp_lookup() {
 }
 
 #[test]
-#[ignore = "esp.partition: not built; the ESP is recognised from diskkit's GPT type GUID, and the FAT-variant rule was not read"]
 fn esp_partition() {
-    todo!("esp.partition");
+    // efikit holds no copy of the ESP type GUID (diskkit's), the MBR OSType or a FAT size rule: 13.3.1.1 gives none.
+    for entry in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap() {
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap().to_lowercase();
+        for word in ["c12a7328", "0xc12a", "ostype", "fat12", "fat16", "fat32"] {
+            assert!(!text.contains(word), "{} mentions {word}", path.display());
+        }
+    }
 }

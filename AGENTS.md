@@ -23,8 +23,9 @@ Run these from this directory; all four must pass before a change is done.
 - Write scratch output outside the repository; `git add -A` will commit it.
 - A test that cannot fail is not a test: break the code once, watch it fail, revert.
 - Commit messages carry no AI attribution trailer.
-- No layout, number, GUID or path from memory. The UEFI 2.11 and PI 1.9 specifications are **not in `D:eference`**;
-  `docs/sources.md` records what was read from uefi.org and what is summary-only. Cite the section there in the same
+- No layout, number, GUID or path from memory. The UEFI and PI specifications are in the `uefi` collection of `primarysource` (`D:\reference\uefi`, tools
+  `uefi_search` and `uefi_read`; restart the MCP server if they are absent); `docs/sources.md` records what was read and
+  what is still unverified. Cite the section there in the same
   change as the row that uses it, and re-read any "summary" fact verbatim before building on it.
 - **The variable store layout is not specified by UEFI or PI** (`docs/sources.md`, "Not found"). Do not write `store.*`
   from memory of EDK II; it is blocked until the source or a real NVRAM image is supplied.

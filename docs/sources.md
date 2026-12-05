@@ -205,3 +205,18 @@ bytes; the hard drive and file path node layouts and the removable-media names a
 ## Variable store (EDK II, 2026-12-04)
 
 Read once through a web fetch of `MdeModulePkg/Include/Guid/VariableFormat.h` on the `master` branch of tianocore/edk2 (7,142 characters, apparently verbatim; commit not recorded). Not a UEFI or PI document. Facts used: `EFI_VARIABLE_GUID` and `EFI_AUTHENTICATED_VARIABLE_GUID` (the store signatures); `VARIABLE_STORE_HEADER` = GUID, `Size` u32, `Format` u8 (0x5a formatted), `State` u8 (0xfe healthy), Reserved u16, Reserved1 u32; `VARIABLE_HEADER` = StartId u16 (0x55AA), State u8, Reserved u8, Attributes u32, NameSize u32, DataSize u32, VendorGuid; the authenticated header adds MonotonicCount u64, an `EFI_TIME`, PubKeyIndex u32 before NameSize; `State` constants 0x3f added, 0x7f header valid only, 0xfd deleted, 0xfe in deleted transition; `HEADER_ALIGNMENT` 4. **Not read:** where the name sits relative to the data (assumed name then data, from the field comments), whether the alignment is relative to the store or to the address (assumed the store start), what a partly cleared state byte means, the file's commit. No real NVRAM image has been read, so `store.real` stays open.
+
+## Verbatim re-read from the `uefi` collection (2026-12-04)
+
+The `primarysource` project gained a `uefi` collection (UEFI Forum: UEFI 2.11, PI 1.9 and 1.10, ACPI 6.6; corpus in
+`D:\reference\uefi`, local-only because uefi.org grants read-only use). Re-read from it, **now verbatim**: UEFI 3.5.1.1
+Table 3.2 (the ten file names, `BOOTx64.EFI` as printed, with PE machine types 0x14c, 0x8664, 0x200, 0x01c2, 0xAA64, 0x5032,
+0x5064, 0x5128, 0x6232, 0x6264); 10.3.5.1 Table 10.54 (Hard Drive: length 42, number 4/4, start 8/8, size 16/8, signature
+24/16, format 40/1, signature type 41/1) and 10.3.5.4 Table 10.57 (File Path: type 4, subtype 4, name at 4); 3.3
+(`BootCurrent`, `BootNext`, `Timeout` are `UINT16`); PI Vol 3 3.2.3.1 (`EFI_FFS_FILE_HEADER2` is the 24-byte header followed
+by `UINT64 ExtendedSize`, so 32 bytes; large files stay refused because the header2 checksum span is not read). 13.3.1.1
+gives **no size thresholds** for FAT12/16/32 ("defined by the size of the media", rules in a separate EFI file system
+specification that is not in the corpus). `EFI_FIRMWARE_VOLUME_EXT_ENTRY.ExtEntrySize` is "Size of this header extension",
+which does not say whether the prefix is included: still unverified. The publisher's HTML has typographical defects (spaces
+inside words, `[_]` for `[]`); values above were checked against them. PI 1.9 is no longer the current PI (1.10, July 2026);
+the layouts used here were not re-checked against 1.10.
