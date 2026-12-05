@@ -240,3 +240,17 @@ name), the file as the short name `BOOTX64.EFI`, and the partition is named "Bas
 `NO NAME`. Lookups over a real volume must therefore be case-insensitive (fatkit's are), and nothing may key on the
 partition name or label. The Microsoft paths and the BCD are Microsoft facts, not UEFI: efikit holds no constant for them.
 What this does not cover: a `db`/`dbx`, an NVRAM file, other architectures, or a volume written by other firmware.
+
+## Real signature lists (2026-12-05)
+
+Read in memory, read-only, through a throwaway probe outside every repository (vhdkit, diskkit, ntfskit and efikit): the
+five files of `\Windows\System32\SecureBootUpdates` on the Windows partition of the Windows Server 2025 evaluation image
+(`dbupdate.bin` 3 bytes, `dbupdate2024.bin`, `dbxupdate.bin`, `DBXUpdate2024.bin`, `DBXUpdateSVN.bin`). Nothing was stored or
+printed beyond structure. Results: the four larger files parse with `AuthV2::parse` (time stamp pad fields zero, PKCS #7 of
+3,294 to 3,297 bytes) and `Database` on the value after the descriptor: `dbupdate2024.bin` one X509 list (one entry),
+`dbxupdate.bin` one Sha256 list of 220 entries, `DBXUpdate2024.bin` an X509 list of one entry and a Sha256 list of 3,
+`DBXUpdateSVN.bin` one Sha256 list of 3. The type GUIDs resolved to known variants with the assumed layout (first three
+fields little-endian), and the `WIN_CERTIFICATE_UEFI_GUID` `CertType` matched `EFI_CERT_TYPE_PKCS7_GUID`, so that layout is
+**confirmed for type GUIDs and cert types on real data**. Not compared: the owner GUIDs inside entries. These are
+authenticated-variable update files, not a firmware `db`, so what a platform stores (no descriptor) was not seen. The
+3-byte `dbupdate.bin` is `Truncated`, as it should be. No `X509_SHA256` revocation list appeared.

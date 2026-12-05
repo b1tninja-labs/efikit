@@ -316,9 +316,30 @@ fn sig_x509_hash() {
 }
 
 #[test]
-#[ignore = "sig.guid.bytes: the byte order is assumed; needs a real db or dbx dump"]
 fn sig_guid_bytes() {
-    todo!("sig.guid.bytes");
+    // The SHA-256 type GUID as it sits in a real signature list: the bytes a Windows Server 2025 `dbxupdate.bin` carries
+    // at the start of its list (a public constant, not content). Fields are little-endian, the last eight bytes in order.
+    let on_disk = [
+        0x26, 0x16, 0xc4, 0xc1, 0x4c, 0x50, 0x92, 0x40, 0xac, 0xa9, 0x41, 0xf9, 0x36, 0x93, 0x43,
+        0x28,
+    ];
+    assert_eq!(
+        SignatureType::from_guid(Guid::from_bytes(on_disk)),
+        SignatureType::Sha256
+    );
+    assert_eq!(
+        Guid::from_bytes(on_disk).to_string(),
+        "c1c41626-504c-4092-aca9-41f936934328"
+    );
+    // A big-endian reading of the same text would not match.
+    let swapped = [
+        0xc1, 0xc4, 0x16, 0x26, 0x50, 0x4c, 0x40, 0x92, 0xac, 0xa9, 0x41, 0xf9, 0x36, 0x93, 0x43,
+        0x28,
+    ];
+    assert_eq!(
+        SignatureType::from_guid(Guid::from_bytes(swapped)),
+        SignatureType::Unknown(Guid::from_bytes(swapped))
+    );
 }
 
 #[test]
