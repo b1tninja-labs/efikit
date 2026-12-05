@@ -14,7 +14,7 @@ specifications before it is written (`docs/sources.md`).
 ## Boundaries
 
 - A FAT volume is `fatkit`; a GPT partition type GUID is `diskkit`; the PE/COFF file and its Authenticode digest are
-  `coffkit`; PKCS #7 and X.509 signature verification stay in `signeddata`, `x509kit` and `pkix`. `efikit` extracts
+  `pekit`; PKCS #7 and X.509 signature verification stay in `signeddata`, `x509kit` and `pkix`. `efikit` extracts
   the signature data and never verifies it.
 - It reads firmware variable stores as files. It never talks to firmware, `efivarfs` or the Windows API.
 

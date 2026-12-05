@@ -29,7 +29,7 @@ Run these from this directory; all four must pass before a change is done.
 - **The variable store layout is not specified by UEFI or PI** (`docs/sources.md`, "Not found"). Do not write `store.*`
   from memory of EDK II; it is blocked until the source or a real NVRAM image is supplied.
 - efikit extracts signature data and never verifies it: no hashing, no PKCS #7, no X.509 (`signeddata`, `x509kit`, `pkix`).
-  PE/COFF is `coffkit`, FAT is `fatkit`, the GPT type GUIDs are `diskkit`.
+  PE/COFF is `pekit`, FAT is `fatkit`, the GPT type GUIDs are `diskkit`.
 - Read-only and sans-I/O: the caller supplies bytes; never talk to firmware, `efivarfs` or the Windows API.
 - GUID byte order on disk is assumed (`EFI_GUID` as u32, u16, u16, 8 bytes) and unconfirmed by any real image.
 - Every `[open]` row has an `#[ignore]` stub in `tests/` named for its id; fill it in, never delete it.
