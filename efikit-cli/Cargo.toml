@@ -9,8 +9,6 @@ repository = "https://github.com/b1tninja-labs/efikit"
 keywords = ["uefi", "secure-boot", "firmware", "cli"]
 categories = ["command-line-utilities", "parser-implementations"]
 include = ["src/**", "tests/**"]
-# Same rule as the library: publishing is the owner's decision.
-publish = false
 
 [[bin]]
 name = "efikit-cli"
