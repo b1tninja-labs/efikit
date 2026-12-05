@@ -449,6 +449,12 @@ pub struct EfiTime {
 }
 
 impl EfiTime {
+    /// Read the 16 bytes of an `EFI_TIME`.
+    #[must_use]
+    pub fn from_bytes(bytes: &[u8; 16]) -> Self {
+        Self::parse(bytes)
+    }
+
     /// Read 16 bytes; the caller guarantees the length.
     fn parse(b: &[u8]) -> Self {
         Self {

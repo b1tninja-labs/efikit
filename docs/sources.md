@@ -193,3 +193,11 @@ fetched. Nothing here is from memory. Short quotes only; layouts are paraphrased
 - `EFI_TIME` is 16 bytes (derived).
 - The names `efikit`: checked 2026-12-04 per `PLAN.md`; trademarks not checked. Licence of the spec text for quoting the
   GUID tables: not checked; the values are facts, the crate carries no spec prose.
+
+## Built from these facts (2026-12-04)
+
+M1 and M2 code (`sig`, `var`, `auth`, `fv`, `ffs`, `boot`, `esp`) reads only the facts above. Where it relies on a derived or
+summary-only fact the ROADMAP row says so: field offsets of the firmware volume and FFS headers are the running sum of
+the printed sizes; `ExtEntrySize` is read as including its prefix; the digest width of `Attributes` is assumed to be 4
+bytes; the hard drive and file path node layouts and the removable-media names are summary-only. Large FFS files and
+`EFI_VARIABLE_AUTHENTICATION_3` are refused (D3, provisional).

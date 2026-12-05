@@ -18,6 +18,10 @@ pub enum Error {
     /// A known signature type carries a non-zero `SignatureHeaderSize`; the specification says it
     /// shall always be 0.
     UnexpectedHeader,
+    /// A field holds a value the specification forbids; the text says which rule.
+    Invalid(&'static str),
+    /// The input is valid but uses a feature this crate refuses to read; the text says which.
+    Unsupported(&'static str),
 }
 
 impl fmt::Display for Error {
@@ -28,6 +32,7 @@ impl fmt::Display for Error {
             Self::BadHeaderSize => "SignatureHeaderSize does not fit in the list",
             Self::BadSignatureSize => "SignatureSize is invalid for this list",
             Self::UnexpectedHeader => "a known signature type has a non-empty header",
+            Self::Invalid(why) | Self::Unsupported(why) => why,
         })
     }
 }
