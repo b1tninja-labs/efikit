@@ -220,3 +220,23 @@ specification that is not in the corpus). `EFI_FIRMWARE_VOLUME_EXT_ENTRY.ExtEntr
 which does not say whether the prefix is included: still unverified. The publisher's HTML has typographical defects (spaces
 inside words, `[_]` for `[]`); values above were checked against them. PI 1.9 is no longer the current PI (1.10, July 2026);
 the layouts used here were not re-checked against 1.10.
+
+## Real ESP check (2026-12-05)
+
+One real volume was read, read-only and by positioned reads, through a throwaway probe outside every repository (vhdkit,
+diskkit and fatkit; nothing copied or stored): the first partition of the Windows Server 2025 evaluation image
+`ws2025-datacenter-eval-26100.1742-en-us.vhdx` (GPT, 200 MiB, FAT32, 512-byte sectors). It **confirmed**:
+
+- the GPT type GUID of the partition is `C12A7328-F81F-11D2-BA4B-00A0C93EC93B`, read with the assumed mixed-endian `EFI_GUID`
+  layout (the same layout efikit assumes). This settles the layout for GPT GUIDs, **not** for GUIDs inside a `db` or
+  `dbx`, so `sig.guid.bytes` stays open;
+- the root holds one directory, `EFI`, with a vendor directory `Microsoft` and a `BOOT` directory (UEFI 13.3.1.3);
+- the removable-media file for x64 exists: `\EFI\BOOT\BOOTx64.EFI` (Table 3.2), with a COFF `Machine` of 0x8664 and an `MZ`
+  start; it has the same size (2,759,624 bytes) as `\EFI\Microsoft\Bootootmgfw.efi`;
+- `\EFI\Microsoft\Boot\BCD` exists (20,480 bytes) and starts with `regf`; nothing else of it was read.
+
+It also **showed** that names are not stored as the specification writes them: the directory is stored as `Boot` (a long
+name), the file as the short name `BOOTX64.EFI`, and the partition is named "Basic data partition", with the FAT label
+`NO NAME`. Lookups over a real volume must therefore be case-insensitive (fatkit's are), and nothing may key on the
+partition name or label. The Microsoft paths and the BCD are Microsoft facts, not UEFI: efikit holds no constant for them.
+What this does not cover: a `db`/`dbx`, an NVRAM file, other architectures, or a volume written by other firmware.
