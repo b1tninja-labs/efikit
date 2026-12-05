@@ -201,3 +201,7 @@ summary-only fact the ROADMAP row says so: field offsets of the firmware volume 
 the printed sizes; `ExtEntrySize` is read as including its prefix; the digest width of `Attributes` is assumed to be 4
 bytes; the hard drive and file path node layouts and the removable-media names are summary-only. Large FFS files and
 `EFI_VARIABLE_AUTHENTICATION_3` are refused (D3, provisional).
+
+## Variable store (EDK II, 2026-12-04)
+
+Read once through a web fetch of `MdeModulePkg/Include/Guid/VariableFormat.h` on the `master` branch of tianocore/edk2 (7,142 characters, apparently verbatim; commit not recorded). Not a UEFI or PI document. Facts used: `EFI_VARIABLE_GUID` and `EFI_AUTHENTICATED_VARIABLE_GUID` (the store signatures); `VARIABLE_STORE_HEADER` = GUID, `Size` u32, `Format` u8 (0x5a formatted), `State` u8 (0xfe healthy), Reserved u16, Reserved1 u32; `VARIABLE_HEADER` = StartId u16 (0x55AA), State u8, Reserved u8, Attributes u32, NameSize u32, DataSize u32, VendorGuid; the authenticated header adds MonotonicCount u64, an `EFI_TIME`, PubKeyIndex u32 before NameSize; `State` constants 0x3f added, 0x7f header valid only, 0xfd deleted, 0xfe in deleted transition; `HEADER_ALIGNMENT` 4. **Not read:** where the name sits relative to the data (assumed name then data, from the field comments), whether the alignment is relative to the store or to the address (assumed the store start), what a partly cleared state byte means, the file's commit. No real NVRAM image has been read, so `store.real` stays open.

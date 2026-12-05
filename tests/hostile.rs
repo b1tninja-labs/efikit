@@ -3,6 +3,7 @@
 
 use efikit::boot::{LoadOption, device_path};
 use efikit::sig::Database;
+use efikit::varstore::{self, Store};
 use efikit::{auth, ffs, fv, var};
 
 fn u16z(s: &str) -> Vec<u8> {
@@ -39,6 +40,10 @@ fn all_parsers(b: &[u8]) {
     }
     device_path(b).for_each(drop);
     Database::new(b).for_each(drop);
+    if let Ok(st) = Store::parse(b) {
+        st.variables().for_each(drop);
+    }
+    let _ = varstore::locate(b, 0);
 }
 
 fn corpus() -> Vec<Vec<u8>> {
@@ -61,6 +66,17 @@ fn corpus() -> Vec<Vec<u8>> {
     let mut file = vec![0u8; 24];
     file[20] = 24;
     v.push(file);
+    let mut store = efikit::varstore::EFI_AUTHENTICATED_VARIABLE_GUID
+        .as_bytes()
+        .to_vec();
+    store.extend_from_slice(&120u32.to_le_bytes());
+    store.extend_from_slice(&[0x5a, 0xfe, 0, 0, 0, 0, 0, 0]);
+    let mut var = vec![0xaa, 0x55, 0x3f, 0];
+    var.extend_from_slice(&[0u8; 56]);
+    var[36..40].copy_from_slice(&4u32.to_le_bytes());
+    store.extend_from_slice(&var);
+    store.extend_from_slice(&[0xff; 32]);
+    v.push(store);
     v
 }
 

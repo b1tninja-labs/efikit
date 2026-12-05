@@ -12,6 +12,7 @@ pub mod guid;
 pub mod sig;
 pub mod text;
 pub mod var;
+pub mod varstore;
 
 pub use error::Error;
 pub use guid::Guid;

@@ -256,16 +256,260 @@ fn ffs_file() {
     assert!(items[0].is_err());
 }
 
-#[test]
-#[ignore = "store.layout: blocked, the variable store layout is in no document in the corpus"]
-fn store_layout() {
-    todo!("store.layout");
+use efikit::varstore::{
+    AUTH_VARIABLE_HEADER_LEN, EFI_AUTHENTICATED_VARIABLE_GUID, EFI_VARIABLE_GUID, Store, StoreKind,
+    VAR_ADDED, VAR_DELETED, VARIABLE_HEADER_LEN, locate,
+};
+
+fn utf16z(s: &str) -> Vec<u8> {
+    let mut v: Vec<u8> = s.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    v.extend_from_slice(&[0, 0]);
+    v
+}
+
+/// A store header (28 bytes) for `size` bytes in total.
+fn store_header(sig: [u8; 16], size: u32, format: u8, state: u8) -> Vec<u8> {
+    let mut v = sig.to_vec();
+    v.extend_from_slice(&size.to_le_bytes());
+    v.extend_from_slice(&[format, state, 0, 0, 0, 0, 0, 0]);
+    v
+}
+
+fn variable(
+    authenticated: bool,
+    state: u8,
+    attrs: u32,
+    vendor: [u8; 16],
+    name: &str,
+    data: &[u8],
+) -> Vec<u8> {
+    let name = utf16z(name);
+    let mut v = vec![0xAA, 0x55, state, 0];
+    v.extend_from_slice(&attrs.to_le_bytes());
+    if authenticated {
+        v.extend_from_slice(&7u64.to_le_bytes()); // MonotonicCount
+        let mut t = [0u8; 16];
+        t[..2].copy_from_slice(&2026u16.to_le_bytes());
+        v.extend_from_slice(&t); // TimeStamp
+        v.extend_from_slice(&3u32.to_le_bytes()); // PubKeyIndex
+    }
+    v.extend_from_slice(&u32::try_from(name.len()).unwrap().to_le_bytes());
+    v.extend_from_slice(&u32::try_from(data.len()).unwrap().to_le_bytes());
+    v.extend_from_slice(&vendor);
+    v.extend_from_slice(&name);
+    v.extend_from_slice(data);
+    while v.len() % 4 != 0 {
+        v.push(0xff);
+    }
+    v
+}
+
+fn build(authenticated: bool, vars: &[Vec<u8>], free: usize) -> Vec<u8> {
+    let sig = if authenticated {
+        EFI_AUTHENTICATED_VARIABLE_GUID
+    } else {
+        EFI_VARIABLE_GUID
+    };
+    let body: Vec<u8> = vars.concat();
+    let size = u32::try_from(28 + body.len() + free).unwrap();
+    let mut v = store_header(*sig.as_bytes(), size, 0x5a, 0xfe);
+    v.extend_from_slice(&body);
+    v.resize(usize::try_from(size).unwrap(), 0xff);
+    v
 }
 
 #[test]
-#[ignore = "store.walk: blocked on store.layout"]
+fn store_layout() {
+    assert_eq!(
+        EFI_VARIABLE_GUID.to_string(),
+        "ddcf3616-3275-4164-98b6-fe85707ffe7d"
+    );
+    assert_eq!(
+        EFI_AUTHENTICATED_VARIABLE_GUID.to_string(),
+        "aaf32c78-947b-439a-a180-2e144ec37792"
+    );
+    assert_eq!((VARIABLE_HEADER_LEN, AUTH_VARIABLE_HEADER_LEN), (32, 60));
+    let plain = build(false, &[], 16);
+    let s = Store::parse(&plain).unwrap();
+    assert_eq!(s.kind, StoreKind::Plain);
+    assert!(s.healthy);
+    assert_eq!(
+        Store::parse(&build(true, &[], 0)).unwrap().kind,
+        StoreKind::Authenticated
+    );
+    // Unknown signature, unformatted, wrong state, size below the header or past the buffer.
+    let mut bad = plain.clone();
+    bad[0] ^= 1;
+    assert!(matches!(Store::parse(&bad), Err(Error::Invalid(_))));
+    let mut bad = plain.clone();
+    bad[20] = 0xff;
+    assert!(matches!(Store::parse(&bad), Err(Error::Invalid(_))));
+    let mut sick = plain.clone();
+    sick[21] = 0x00;
+    assert!(!Store::parse(&sick).unwrap().healthy);
+    let mut bad = plain.clone();
+    bad[16..20].copy_from_slice(&27u32.to_le_bytes());
+    assert!(matches!(Store::parse(&bad), Err(Error::Invalid(_))));
+    let mut bad = plain.clone();
+    bad[16..20].copy_from_slice(&10_000u32.to_le_bytes());
+    assert_eq!(Store::parse(&bad).unwrap_err(), Error::Truncated);
+    assert_eq!(Store::parse(&plain[..20]).unwrap_err(), Error::Truncated);
+}
+
+#[test]
 fn store_walk() {
-    todo!("store.walk");
+    let v1 = variable(false, VAR_ADDED, 7, [1; 16], "PK", &[1, 2, 3]);
+    let v2 = variable(false, VAR_DELETED, 3, [2; 16], "Gone", &[]);
+    let v3 = variable(false, VAR_ADDED, 7, [3; 16], "BootOrder", &[9, 9, 9, 9]);
+    let buf = build(false, &[v1, v2, v3], 64);
+    let vars: Vec<_> = Store::parse(&buf)
+        .unwrap()
+        .variables()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(vars.len(), 3);
+    assert!(vars[0].name.equals("PK"));
+    assert_eq!(
+        (
+            vars[0].data,
+            vars[0].attributes.0,
+            vars[0].vendor.as_bytes()
+        ),
+        (&[1, 2, 3][..], 7, &[1; 16])
+    );
+    assert!(vars[0].is_added() && !vars[1].is_added());
+    assert!(vars[1].name.equals("Gone") && vars[1].data.is_empty());
+    assert!(vars[2].name.equals("BootOrder"));
+    assert_eq!(vars[2].data, &[9, 9, 9, 9]);
+    assert!(vars.iter().all(|v| v.auth.is_none()));
+
+    // Authenticated headers carry the replay fields.
+    let a = variable(true, VAR_ADDED, 0x27, [4; 16], "db", &[5; 6]);
+    let buf = build(true, &[a], 8);
+    let vars: Vec<_> = Store::parse(&buf)
+        .unwrap()
+        .variables()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let auth = vars[0].auth.unwrap();
+    assert_eq!(
+        (
+            auth.monotonic_count,
+            auth.pub_key_index,
+            auth.timestamp.year
+        ),
+        (7, 3, 2026)
+    );
+    assert_eq!((vars[0].attributes.0, vars[0].data), (0x27, &[5; 6][..]));
+
+    // Free space ends the walk; an empty store has no variables.
+    assert_eq!(
+        Store::parse(&build(false, &[], 100))
+            .unwrap()
+            .variables()
+            .count(),
+        0
+    );
+    // A size that overruns the area is one error, then the walk ends.
+    let mut broken = build(
+        false,
+        &[variable(false, VAR_ADDED, 1, [0; 16], "x", &[1])],
+        0,
+    );
+    broken[28 + 12..28 + 16].copy_from_slice(&u32::MAX.to_le_bytes());
+    let items: Vec<_> = Store::parse(&broken).unwrap().variables().collect();
+    assert_eq!(items.len(), 1);
+    assert!(items[0].is_err());
+    // A name without a terminator inside NameSize.
+    let mut noterm = build(
+        false,
+        &[variable(false, VAR_ADDED, 1, [0; 16], "xy", &[])],
+        0,
+    );
+    noterm[28 + 8..28 + 12].copy_from_slice(&4u32.to_le_bytes());
+    assert!(
+        Store::parse(&noterm)
+            .unwrap()
+            .variables()
+            .next()
+            .unwrap()
+            .is_err()
+    );
+}
+
+#[test]
+fn store_alignment_and_names() {
+    // 32 + 4 + 3 = 39 bytes is padded to 40, not to 42.
+    let v39 = variable(false, VAR_ADDED, 1, [0; 16], "a", &[1, 2, 3]);
+    assert_eq!(v39.len(), 40);
+    let buf = build(
+        false,
+        &[v39, variable(false, VAR_ADDED, 1, [0; 16], "b", &[7])],
+        0,
+    );
+    let vars: Vec<_> = Store::parse(&buf)
+        .unwrap()
+        .variables()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(vars.len(), 2);
+    assert_eq!(vars[1].data, &[7]);
+    // Bytes inside NameSize after the terminator are refused.
+    let mut tail = build(
+        false,
+        &[variable(
+            false,
+            VAR_ADDED,
+            1,
+            [0; 16],
+            "a",
+            &[1, 2, 3, 4, 5, 6],
+        )],
+        0,
+    );
+    tail[28 + 8..28 + 12].copy_from_slice(&6u32.to_le_bytes());
+    assert!(
+        Store::parse(&tail)
+            .unwrap()
+            .variables()
+            .next()
+            .unwrap()
+            .is_err()
+    );
+    // The next header starts at the next 4-byte boundary: a name and data totalling an odd size are padded.
+    let odd = variable(false, VAR_ADDED, 1, [0; 16], "a", &[1]); // 32 + 4 + 1 = 37 -> padded to 40
+    assert_eq!(odd.len(), 40);
+    let buf = build(
+        false,
+        &[odd, variable(false, VAR_ADDED, 1, [0; 16], "b", &[2])],
+        0,
+    );
+    assert_eq!(
+        Store::parse(&buf)
+            .unwrap()
+            .variables()
+            .filter_map(Result::ok)
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn store_locate() {
+    let mut vol = vec![0xffu8; 0x40];
+    let store = build(
+        false,
+        &[variable(false, VAR_ADDED, 1, [0; 16], "x", &[1])],
+        8,
+    );
+    vol.extend_from_slice(&store);
+    assert_eq!(locate(&vol, 0), Some(0x40));
+    assert_eq!(locate(&vol, 0x41), None);
+    assert_eq!(locate(&vol[..0x30], 0), None);
+    // A store at a 4-byte but not 8-byte aligned offset is still found.
+    let mut shifted = vec![0xffu8; 0x44];
+    shifted.extend_from_slice(&store);
+    assert_eq!(locate(&shifted, 0), Some(0x44));
 }
 
 #[test]
