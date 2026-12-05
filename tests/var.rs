@@ -48,6 +48,12 @@ fn var_name() {
     let buf1 = u16z("\u{1F600}");
     let (pair, _) = VariableName::parse(&buf1).unwrap();
     assert!(pair.text().equals("\u{1F600}"));
+    // A string that was validated elsewhere can be wrapped; an empty one cannot.
+    let again = VariableName::new(pair.text()).unwrap();
+    assert!(again.text().equals("\u{1F600}"));
+    let empty = u16z("");
+    let (nothing, _) = efikit::text::Utf16Str::parse_nul_terminated(&empty).unwrap();
+    assert!(VariableName::new(nothing).is_none());
     // Odd trailing byte: no terminator unit.
     assert!(VariableName::parse(&[b'P', 0, 0]).is_err());
 }

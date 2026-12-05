@@ -75,3 +75,9 @@ marked summary-only and must be re-read verbatim before the row is built.
 | [ok] | `esp.partition`: efikit does not recognise an ESP and does not guess a FAT variant by size: UEFI 13.3.1.1 says the variant "is defined by the size of the media" but gives no thresholds (the rule lives in a separate EFI file system specification, not in the corpus), and the GPT type GUID and MBR OSType are diskkit's; a grep test fails if the GUID or a size rule is copied into `src/` (M4) | UEFI 2.11 5 (Table 5.7), 13.3.1.1 (read verbatim, `uefi` corpus); diskkit PLAN.md | `tests/esp.rs::esp_partition` (a grep test, shown to fail when the ESP GUID text is added to `src/esp.rs`, 2026-12-04) |
 | [ok] | `hostile.noio`: the core has no `std::fs`, `std::net`, clock or randomness and no `unsafe`; the lint table forbids `unsafe_code`; a grep test checks the rest (M1) | AGENTS.md; PLAN.md | `tests/hostile.rs::hostile_noio` (each shown to fail under a one-line mutation, 2026-12-04) |
 | [ok] | `hostile.truncate`: truncating a valid input at every structure boundary and flipping each byte of the small structures never panics (M2) | PLAN.md | `tests/hostile.rs::hostile_truncate` (each shown to fail under a one-line mutation, 2026-12-04); sweeps every parser added so far with truncation, byte flips and extreme two-byte fields |
+
+## Command line (`efikit-cli`)
+
+Plan, bounds and status are in `docs/cli.md`: four read-only commands (`sigs`, `dbs`, `vars`, `boot`), JSON or `--table`,
+nothing verified, no third-party dependency. Built and mutation-checked (15 tests); not an obligation row. Left: a real
+NVRAM file to try it on, and optional `fv` and `esp` commands.

@@ -12,6 +12,7 @@ First usable state, not yet published.
 - `varstore`: EDK II variable stores, plain and authenticated, from `VariableFormat.h` (not a UEFI or PI layout).
 - `boot`: `Boot####` names, orders, `EFI_LOAD_OPTION`, device path nodes (hard drive, file path).
 - `esp`: removable-media boot file names and a lookup over a caller-supplied file system.
-- `efikit-cli`: `sigs` and `store` dump one line of JSON.
+- `efikit-cli`: `sigs`, `dbs`, `vars` and `boot` dump signature lists, the Secure Boot databases of a store, its variables
+  and its boot options as JSON or a table (`docs/cli.md`).
 
 Open: a real VM NVRAM file has not been read (`store.real`). See `ROADMAP.md` and `docs/sources.md`.

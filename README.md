@@ -56,14 +56,18 @@ you supply).
 
 ## Command line
 
-`efikit-cli/` is a separate crate (so this one keeps no I/O) that prints one line of JSON:
+`efikit-cli/` is a separate, std-only crate (so this one keeps no I/O and no dependencies) with four read-only commands.
+Each prints one line of JSON, or a table with `--table`; none verifies anything, and the output says so.
 
 ```sh
-cargo run --manifest-path efikit-cli/Cargo.toml -- sigs  dbxupdate.bin
-cargo run --manifest-path efikit-cli/Cargo.toml -- store OVMF_VARS.fd
+cargo run --manifest-path efikit-cli/Cargo.toml -- sigs dbxupdate.bin     # a signature-list payload
+cargo run --manifest-path efikit-cli/Cargo.toml -- dbs  OVMF_VARS.fd      # PK, KEK, db, dbx in a variable store
+cargo run --manifest-path efikit-cli/Cargo.toml -- vars OVMF_VARS.fd --table
+cargo run --manifest-path efikit-cli/Cargo.toml -- boot OVMF_VARS.fd      # BootOrder and the Boot#### options
 ```
 
-Exit codes: 0 ok, 2 invalid input, 4 usage or I/O error. Hashes are printed as hex; certificates only as lengths.
+Exit codes: 0 ok, 2 invalid input, 4 usage or I/O error. Lists are cut at `--limit N` (default 1000). Plan and status:
+`docs/cli.md`.
 
 ## Develop
 

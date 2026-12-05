@@ -59,6 +59,16 @@ impl<'a> VariableName<'a> {
         Ok((Self(s), rest))
     }
 
+    /// Wrap an already validated string as a name; `None` when it is empty.
+    #[must_use]
+    pub const fn new(text: Utf16Str<'a>) -> Option<Self> {
+        if text.is_empty() {
+            None
+        } else {
+            Some(Self(text))
+        }
+    }
+
     /// The name's text.
     #[must_use]
     pub const fn text(&self) -> Utf16Str<'a> {
