@@ -5,6 +5,10 @@ edition = "2024"
 rust-version = "1.85"
 description = "Command-line front end of efikit: dumps a signature list file or a variable store file as one document of JSON."
 license = "Apache-2.0"
+repository = "https://github.com/b1tninja-labs/efikit"
+keywords = ["uefi", "secure-boot", "firmware", "cli"]
+categories = ["command-line-utilities", "parser-implementations"]
+exclude = ["/target"]
 # Same rule as the library: publishing is the owner's decision.
 publish = false
 
