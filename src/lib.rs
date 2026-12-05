@@ -1,5 +1,4 @@
-//! Read-only, sans-I/O reader for UEFI data: variable stores, signature lists (Secure Boot db and dbx), boot options and the EFI system partition's well-known paths
-
+#![doc = include_str!("../README.md")]
 #![no_std]
 
 pub mod auth;

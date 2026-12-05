@@ -6,7 +6,12 @@ rust-version = "1.85"
 description = "Read-only, sans-I/O reader for UEFI data: variable stores, signature lists (Secure Boot db and dbx), boot options and the EFI system partition's well-known paths"
 license = "Apache-2.0"
 readme = "README.md"
-publish = false # remove once the name is confirmed free: python names.py --crates efikit
+repository = "https://github.com/b1tninja-labs/efikit"
+keywords = ["uefi", "secure-boot", "firmware", "parser", "no-std"]
+categories = ["parser-implementations", "no-std", "os"]
+exclude = ["/.github", "/AGENTS.md", "/efikit-cli", "/target"]
+# Publishing is the owner's decision; nothing here may be published until they say so.
+publish = false
 
 [lints.rust]
 unsafe_code = "forbid"
