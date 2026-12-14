@@ -41,6 +41,7 @@ impl FvAttributes {
 
 /// The file system a volume declares in `FileSystemGuid`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FsKind {
     /// `EFI_FIRMWARE_FILE_SYSTEM2_GUID`.
     Ffs2,
@@ -81,6 +82,7 @@ impl FsKind {
 
 /// One `EFI_FV_BLOCK_MAP_ENTRY`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct BlockMapEntry {
     /// `NumBlocks`.
     pub num_blocks: u32,
@@ -90,6 +92,7 @@ pub struct BlockMapEntry {
 
 /// A parsed, checked `EFI_FIRMWARE_VOLUME_HEADER`.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct FvHeader<'a> {
     header: &'a [u8],
     /// `FileSystemGuid`.
@@ -222,6 +225,7 @@ impl<'a> FvHeader<'a> {
 
 /// `EFI_FIRMWARE_VOLUME_EXT_HEADER`.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct ExtHeader<'a> {
     /// `FvName`.
     pub fv_name: Guid,
@@ -230,6 +234,7 @@ pub struct ExtHeader<'a> {
 
 /// One extension entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ExtEntry<'a> {
     /// `EFI_FV_EXT_TYPE_*`: OEM 0x01, GUID 0x0002, `USED_SIZE` 0x03.
     pub ext_type: u16,

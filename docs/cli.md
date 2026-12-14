@@ -2,7 +2,7 @@
 
 Written 2026-12-05. `efikit-cli/` is a separate crate so the library keeps `no_std`, no dependencies and no I/O. The
 binary is std-only, has no third-party dependency (arguments are parsed by hand), is read-only and has no write command.
-`publish = false`; nothing is published.
+Nothing is published yet.
 
 ## What it does
 
@@ -20,7 +20,7 @@ Bounds: the file is read whole and refused above 64 MiB; lists are cut at `--lim
 Exit codes: 0 ok, 2 the input is not valid, 4 usage or I/O error. Hostile input never panics (a truncation and byte-flip
 sweep runs through the process boundary).
 
-## What exists (mutation-checked, 15 tests)
+## What exists (mutation-checked, 20 tests)
 
 `sigs`, `dbs`, `vars`, `boot`, `--table`, `--limit`, the size cap, the exit codes and the read-only guarantee.
 

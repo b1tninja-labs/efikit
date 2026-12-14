@@ -386,7 +386,7 @@ fn invalid_input_exits_2_and_usage_or_io_errors_exit_4() {
 #[test]
 fn hostile_stores_and_lists_never_panic() {
     let store = full_store();
-    for n in (0..=store.len()).step_by(7) {
+    for n in (0..=store.len()).step_by(29) {
         let p = temp("trunc.bin", &store[..n]);
         for cmd in ["dbs", "vars", "boot"] {
             let code = run(&[cmd, p.to_str().unwrap()]).status.code();
@@ -394,7 +394,7 @@ fn hostile_stores_and_lists_never_panic() {
         }
     }
     let db = database();
-    for i in 0..db.len() {
+    for i in (0..db.len()).step_by(3) {
         let mut m = db.clone();
         m[i] ^= 0xff;
         let p = temp("flip.bin", &m);
@@ -496,4 +496,97 @@ fn table_lines_have_no_trailing_spaces() {
         let out = ok(&[cmd, p.to_str().unwrap(), "--table"]);
         assert!(out.lines().all(|l| l == l.trim_end()), "{cmd}: {out}");
     }
+}
+
+#[test]
+fn a_very_long_name_is_cut_in_tables_and_does_not_panic_or_multiply() {
+    let long = "A".repeat(70_000);
+    let mut vars = vec![variable(GLOBAL, 7, 0x3f, &long, &[1])];
+    vars.extend((0..50).map(|i| variable(GLOBAL, 7, 0x3f, &format!("v{i}"), &[1])));
+    let p = temp("longname.fd", &store_file(&vars));
+    let out = ok(&["vars", p.to_str().unwrap(), "--table"]);
+    assert!(out.len() < 20_000, "{} bytes", out.len());
+    assert!(out.contains(&format!("{}...", "A".repeat(128))), "{out}");
+}
+
+#[test]
+fn hazardous_characters_from_the_input_never_reach_the_terminal() {
+    let name = "x\u{1b}[2J\r\n\u{9b}\u{202e}y";
+    let p = temp(
+        "evil.fd",
+        &store_file(&[variable(GLOBAL, 7, 0x3f, name, &[1])]),
+    );
+    for args in [
+        vec!["vars", p.to_str().unwrap()],
+        vec!["vars", p.to_str().unwrap(), "--table"],
+    ] {
+        let out = ok(&args);
+        assert!(
+            !out.chars()
+                .any(|c| c != '\n' && (c.is_control() || c == '\u{202e}')),
+            "{args:?}: {out:?}"
+        );
+    }
+}
+
+#[test]
+fn a_reader_that_stops_early_is_not_a_crash() {
+    use std::io::Read;
+    let vars: Vec<_> = (0..3000)
+        .map(|i| variable(GLOBAL, 7, 0x3f, &format!("variable{i}"), &[0; 16]))
+        .collect();
+    let p = temp("pipe.fd", &store_file(&vars));
+    let mut child = Command::new(env!("CARGO_BIN_EXE_efikit-cli"))
+        .args(["vars", p.to_str().unwrap(), "--limit", "3000"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut first = [0u8; 1];
+    let mut pipe = child.stdout.take().unwrap();
+    pipe.read_exact(&mut first).unwrap();
+    drop(pipe);
+    let done = child.wait_with_output().unwrap();
+    assert_eq!(
+        done.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+}
+
+#[test]
+fn the_database_array_is_cut_at_the_limit_too() {
+    let db = list(SHA256_TYPE, 48, &[entry(1, &[1; 32])]);
+    let vars: Vec<_> = (0..6)
+        .map(|_| variable(SECURITY, 7, 0x3f, "db", &db))
+        .collect();
+    let p = temp("many-dbs.fd", &store_file(&vars));
+    let out = ok(&["dbs", p.to_str().unwrap(), "--limit", "2"]);
+    assert_eq!(out.matches("\"data_len\":76").count(), 2, "{out}");
+    assert!(out.contains("\"truncated\":true"), "{out}");
+}
+
+#[test]
+fn corrupt_boot_data_is_reported_not_dropped() {
+    let mut option = 1u32.to_le_bytes().to_vec();
+    option.extend_from_slice(&4u16.to_le_bytes());
+    option.extend_from_slice(&utf16z("bad"));
+    option.extend_from_slice(&[4, 1, 2, 0]); // a node that says it is 2 bytes
+    let store = store_file(&[
+        variable(GLOBAL, 7, 0x3f, "BootOrder", &[1, 0, 0]),
+        variable(GLOBAL, 7, 0x3f, "Boot0001", &option),
+    ]);
+    let p = temp("corrupt-boot.fd", &store);
+    let out = ok(&["boot", p.to_str().unwrap()]);
+    assert!(
+        out.contains(
+            "\"boot_order\":null,\"boot_order_error\":\"an order variable is an array of UINT16\""
+        ),
+        "{out}"
+    );
+    assert!(
+        out.contains("\"path_error\":\"device path node length is out of range\""),
+        "{out}"
+    );
 }

@@ -1,7 +1,7 @@
 //! Null-terminated little-endian UTF-16 (`CHAR16`) strings, validated once at parse so decoding cannot fail.
 //!
-//! UEFI 2.11 prints the type only as `CHAR16`; whether firmware means UCS-2 or UTF-16 is not stated in the text
-//! read, so unpaired surrogates are refused and valid pairs are decoded (`docs/sources.md`).
+//! UEFI 2.11 2.3.1 says `CHAR16` strings are UCS-2 unless stated otherwise. This crate also accepts a valid
+//! surrogate pair and refuses an unpaired one (`docs/sources.md`).
 
 use crate::Error;
 

@@ -32,5 +32,6 @@ Run these from this directory; all four must pass before a change is done.
 - efikit extracts signature data and never verifies it: no hashing, no PKCS #7, no X.509 (`signeddata`, `x509kit`, `pkix`).
   PE/COFF is `pekit`, FAT is `fatkit`, the GPT type GUIDs are `diskkit`.
 - Read-only and sans-I/O: the caller supplies bytes; never talk to firmware, `efivarfs` or the Windows API.
-- GUID byte order on disk is assumed (`EFI_GUID` as u32, u16, u16, 8 bytes) and unconfirmed by any real image.
+- GUIDs are stored with the first three fields little-endian (UEFI 2.11 Appendix A; confirmed on real signed data for type
+  GUIDs and cert types).
 - Every `[open]` row has an `#[ignore]` stub in `tests/` named for its id; fill it in, never delete it.

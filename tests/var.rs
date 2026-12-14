@@ -60,6 +60,7 @@ fn var_name() {
 
 #[test]
 fn var_global() {
+    let devauth = u16z("devAuthBoot");
     let buf2 = u16z("db");
     let (db, _) = VariableName::parse(&buf2).unwrap();
     let buf3 = u16z("PK");
@@ -89,7 +90,9 @@ fn var_global() {
         let (n, _) = VariableName::parse(&buf5).unwrap();
         assert!(is_well_known(&n, vendor), "{name}");
     }
-    assert_eq!(efikit::var::WELL_KNOWN.len(), 19);
+    assert_eq!(efikit::var::WELL_KNOWN.len(), 20);
+    let (auth_boot, _) = VariableName::parse(&devauth).unwrap();
+    assert!(is_well_known(&auth_boot, EFI_GLOBAL_VARIABLE));
 }
 
 fn sha_list(entries: u8) -> Vec<u8> {

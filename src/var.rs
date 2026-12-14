@@ -109,7 +109,7 @@ pub const EFI_DEVICE_SECURITY_DATABASE_GUID: Guid = g(
 );
 
 /// The Secure Boot variables of 3.3, 32.3 and 32.7 with their vendor GUIDs.
-pub const WELL_KNOWN: [(&str, Guid); 19] = [
+pub const WELL_KNOWN: [(&str, Guid); 20] = [
     ("PK", EFI_GLOBAL_VARIABLE),
     ("KEK", EFI_GLOBAL_VARIABLE),
     ("PKDefault", EFI_GLOBAL_VARIABLE),
@@ -125,6 +125,7 @@ pub const WELL_KNOWN: [(&str, Guid); 19] = [
     ("DeployedMode", EFI_GLOBAL_VARIABLE),
     ("SignatureSupport", EFI_GLOBAL_VARIABLE),
     ("VendorKeys", EFI_GLOBAL_VARIABLE),
+    ("devAuthBoot", EFI_GLOBAL_VARIABLE),
     ("db", EFI_IMAGE_SECURITY_DATABASE_GUID),
     ("dbx", EFI_IMAGE_SECURITY_DATABASE_GUID),
     ("dbt", EFI_IMAGE_SECURITY_DATABASE_GUID),

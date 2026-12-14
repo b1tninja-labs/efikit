@@ -1,7 +1,7 @@
 # Publishing to crates.io
 
-Nothing here has been run. Neither crate is published, `publish = false` is still set in `Cargo.toml` and in
-`efikit-cli/Cargo.toml`, and publishing is the owner's decision. This page prepares the setup so that a release is a tag
+Nothing here has been run and neither crate is published. The owner removed `publish = false` from both manifests on
+2026-12-05, so **nothing but the `release` environment approval now stops a `v*` tag from publishing**. This page prepares the setup so that a release is a tag
 push. No `v*` tag has been pushed, and no `cargo publish` (not even a dry run) has been run.
 
 Template: the rdpkit sibling's `release.yml` and `publishing.md`. Source for the Trusted Publishing facts: the crates.io
@@ -18,8 +18,7 @@ repository owner, the repository name, the workflow file name and, optionally, a
 
 1. Check the names `efikit` and `efikit-cli` are still free (`https://crates.io/api/v1/crates/<name>` answers 404 when
    free; first come, first served; trademarks are not checked).
-2. Decide to publish, then remove `publish = false` from both manifests and make the changes under "Before the first
-   release" below.
+2. Make sure the steps under "Before the first release" below are done.
 3. Publish version 0.1.0 of **each** crate once with an API token (`cargo login`, then `cargo publish`; `efikit` first). The
    token is made by the owner, never stored in a repository, never given to an agent. Trusted Publishing is for every later
    release; a crate must already exist on crates.io.
@@ -67,10 +66,9 @@ signed binary, no capture and no file from `D:\hyperv`: every test input is hand
 from the specifications are GUIDs, field sizes and names.
 
 `efikit-cli`: its file list is `Cargo.toml`, `Cargo.toml.orig`, `Cargo.lock`, `.cargo_vcs_info.json`, `src/main.rs` and
-`tests/cli.rs`; its tarball cannot be built yet (above).
+`README.md`, `LICENSE`, `tests/cli.rs`; its tarball cannot be built yet (above).
 
 ## Could not verify
 
 - `cargo package` for `efikit-cli`: it needs `efikit` on crates.io, so its tarball has not been built.
-- `cargo publish --dry-run` refuses a crate with `publish = false`, so it was not used.
 - The workflow has never run; the pins, the `release` environment and the trusted-publisher entries do not exist yet.

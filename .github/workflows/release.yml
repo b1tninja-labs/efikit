@@ -1,8 +1,8 @@
 name: release
 # Publishes to crates.io with Trusted Publishing (OIDC): no API token is stored in this repository.
 # It runs only when a version tag is pushed, and only after the same checks as `ci` pass.
-# See docs/publishing.md for the one-time setup on crates.io and GitHub. While `publish = false` is set in
-# Cargo.toml (and in efikit-cli/Cargo.toml) the publish steps refuse to publish, which is the intended safety.
+# See docs/publishing.md for the one-time setup on crates.io and GitHub. A pushed `v*` tag really publishes: the
+# `release` environment approval is the gate.
 on:
   push:
     tags: ['v*']

@@ -20,7 +20,7 @@ specifications before it is written (`docs/sources.md`).
 
 ## Name (checked 2026-12-04)
 
-Free on crates.io, PyPI and npm and in `D:\code`. Trademarks not checked. `publish = false` stays.
+Free on crates.io, PyPI and npm and in `D:\code`. Trademarks not checked. Publishing is the owner's decision (`docs/publishing.md`).
 
 ## Ladder
 

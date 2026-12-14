@@ -202,7 +202,7 @@ fn ffs_file() {
     assert_eq!(parsed.file_type, 1);
     assert_eq!(parsed.file_checksum, 0xaa);
     assert_eq!(next, 32); // 29 rounded up to 8
-    assert!(!parsed.is_dead());
+    assert!(parsed.is_usable());
     // Polarity decides what a stored byte means: the same bytes read with the other polarity are a different state.
     assert_ne!(ffs::parse(&f, false).unwrap().0.state, LIVE);
     // Header checksum.
@@ -224,7 +224,81 @@ fn ffs_file() {
         ffs::parse(&large, true),
         Err(Error::Unsupported(_))
     ));
+}
 
+#[test]
+fn ffs_file_states() {
+    // Only the most significant true state bit counts (PI 2.2.8.1).
+    assert_eq!(
+        ffs::parse(&file(1, b"a", 0, 0x0f, true), true)
+            .unwrap()
+            .0
+            .effective_state(),
+        state::MARKED_FOR_UPDATE
+    );
+    assert_eq!(
+        ffs::parse(&file(1, b"a", 0, 0x17, true), true)
+            .unwrap()
+            .0
+            .effective_state(),
+        state::DELETED
+    );
+    assert!(
+        ffs::parse(&file(1, b"a", 0, 0x0f, true), true)
+            .unwrap()
+            .0
+            .is_usable()
+    );
+    for unusable in [0x01u8, 0x03, 0x13, 0x27, 0x00] {
+        assert!(
+            !ffs::parse(&file(1, b"a", 0, unusable, true), true)
+                .unwrap()
+                .0
+                .is_usable(),
+            "{unusable:#x}"
+        );
+    }
+    // A half-written header is skipped over, not an error, and its size and checksum are not trusted.
+    let mut half = file(9, b"xyz", 0, state::HEADER_CONSTRUCTION, true);
+    half[0] ^= 0xff; // checksum now wrong
+    half[20] = 0xff; // size garbage
+    half.resize(24, 0xff);
+    let mut after = half.clone();
+    after.extend_from_slice(&file(4, b"ok", 0, LIVE, true));
+    after.resize(56, 0xff);
+    let found: Vec<_> = ffs::files(&after, true).collect::<Result<_, _>>().unwrap();
+    assert_eq!(
+        found
+            .iter()
+            .map(|f| f.name.as_bytes()[0])
+            .collect::<Vec<_>>(),
+        [4]
+    );
+    // A header that is valid but whose data is not yet written is skipped by its size.
+    let mut pending = file(
+        7,
+        b"data",
+        0,
+        state::HEADER_CONSTRUCTION | state::HEADER_VALID,
+        true,
+    );
+    pending.resize(32, 0xff);
+    pending.extend_from_slice(&file(8, b"ok", 0, LIVE, true));
+    pending.resize(64, 0xff);
+    let found: Vec<_> = ffs::files(&pending, true)
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(
+        found
+            .iter()
+            .map(|f| f.name.as_bytes()[0])
+            .collect::<Vec<_>>(),
+        [8]
+    );
+}
+
+#[test]
+fn ffs_file_walk() {
     // A walk over a data area: live, deleted (skipped), live, then erased free space.
     let mut area = file(1, b"abc", 0, LIVE, true);
     area.resize(32, 0xff);
@@ -258,7 +332,7 @@ fn ffs_file() {
 
 use efikit::varstore::{
     AUTH_VARIABLE_HEADER_LEN, EFI_AUTHENTICATED_VARIABLE_GUID, EFI_VARIABLE_GUID, Store, StoreKind,
-    VAR_ADDED, VAR_DELETED, VARIABLE_HEADER_LEN, locate,
+    VAR_ADDED, VAR_DELETED, VAR_HEADER_VALID_ONLY, VARIABLE_HEADER_LEN, locate,
 };
 
 fn utf16z(s: &str) -> Vec<u8> {
@@ -420,6 +494,21 @@ fn store_walk() {
     let items: Vec<_> = Store::parse(&broken).unwrap().variables().collect();
     assert_eq!(items.len(), 1);
     assert!(items[0].is_err());
+    // A record with a sound size but an unreadable name costs only itself; the next one is still read.
+    let mut unwritten = variable(false, VAR_HEADER_VALID_ONLY, 7, [5; 16], "zz", &[1]);
+    unwritten[32..38].copy_from_slice(&[0xff; 6]);
+    let buf = build(
+        false,
+        &[
+            unwritten,
+            variable(false, VAR_ADDED, 1, [0; 16], "after", &[2]),
+        ],
+        16,
+    );
+    let items: Vec<_> = Store::parse(&buf).unwrap().variables().collect();
+    assert_eq!(items.len(), 2);
+    assert!(items[0].is_err());
+    assert!(items[1].as_ref().unwrap().name.equals("after"));
     // A name without a terminator inside NameSize.
     let mut noterm = build(
         false,
@@ -505,6 +594,9 @@ fn store_locate() {
     vol.extend_from_slice(&store);
     assert_eq!(locate(&vol, 0), Some(0x40));
     assert_eq!(locate(&vol, 0x41), None);
+    // A starting point at the very end of the address space is no store, not a panic.
+    assert_eq!(locate(&vol, usize::MAX - 3), None);
+    assert_eq!(locate(&vol, usize::MAX), None);
     assert_eq!(locate(&vol[..0x30], 0), None);
     // A store at a 4-byte but not 8-byte aligned offset is still found.
     let mut shifted = vec![0xffu8; 0x44];

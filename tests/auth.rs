@@ -1,9 +1,7 @@
 //! Authenticated variable rows (`auth.*`). Inputs are hand-built from UEFI 2.11 8.2.3, 8.2.6 and 32.2.4.
 
 use efikit::Error;
-use efikit::auth::{
-    AuthV2, EFI_CERT_TYPE_PKCS7_GUID, WIN_CERT_TYPE_EFI_GUID, WinCertificate, auth_v3 as refuse_v3,
-};
+use efikit::auth::{AuthV2, EFI_CERT_TYPE_PKCS7_GUID, WIN_CERT_TYPE_EFI_GUID, WinCertificate};
 use efikit::var::{EFI_GLOBAL_VARIABLE, VariableName};
 
 fn win_cert(cert_type: u16, body: &[u8]) -> Vec<u8> {
@@ -148,8 +146,14 @@ fn auth_digest_input() {
 
 #[test]
 fn auth_v3() {
+    // There is no EFI_VARIABLE_AUTHENTICATION_3 parser: its bytes (Version 1, Type 1, MetadataSize, Flags, then data) are
+    // not accepted as the version 2 descriptor, and nothing else reads them.
+    let mut v3 = vec![1u8, 1];
+    v3.extend_from_slice(&64u32.to_le_bytes());
+    v3.extend_from_slice(&0u32.to_le_bytes());
+    v3.extend_from_slice(&[0; 64]);
     assert!(matches!(
-        refuse_v3(&[1, 1, 0, 0, 0, 0, 0, 0, 0, 0]),
-        Err(Error::Unsupported(_))
+        AuthV2::parse(&v3),
+        Err(Error::Invalid(_) | Error::Truncated)
     ));
 }

@@ -49,6 +49,7 @@ pub const EFI_AUTHENTICATED_VARIABLE_GUID: Guid = Guid::from_fields(
 
 /// Which header the variables of a store use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StoreKind {
     /// `VARIABLE_HEADER`.
     Plain,
@@ -104,7 +105,8 @@ impl<'a> Store<'a> {
     }
 
     /// The variables, in storage order, including deleted ones. The walk ends at the first position whose start ID is
-    /// not `VARIABLE_DATA` (free space) and after the first error.
+    /// not `VARIABLE_DATA` (free space). A record whose sizes fit but whose name is unreadable yields one error and the
+    /// walk continues with the next; a record whose sizes do not fit yields one error and ends it.
     pub fn variables(&self) -> impl Iterator<Item = Result<Variable<'a>, Error>> + use<'a> {
         let kind = self.kind;
         let area = self.area;
@@ -128,8 +130,11 @@ impl<'a> Store<'a> {
                     };
                     Some(Ok(v))
                 }
-                Err(e) => {
-                    at = area.len();
+                Err((e, used)) => {
+                    // Sizes that fit let the walk go on past the unreadable record; otherwise it ends.
+                    at = used
+                        .and_then(|used| at.checked_add(used)?.checked_add(3))
+                        .map_or(area.len(), |n| n & !3);
                     Some(Err(e))
                 }
             }
@@ -139,6 +144,7 @@ impl<'a> Store<'a> {
 
 /// `AUTHENTICATED_VARIABLE_HEADER` fields that a plain header lacks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AuthFields {
     /// `MonotonicCount`.
     pub monotonic_count: u64,
@@ -150,6 +156,7 @@ pub struct AuthFields {
 
 /// One variable of a store.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct Variable<'a> {
     /// The raw `State` byte; compare with the `VAR_*` constants.
     pub state: u8,
@@ -173,12 +180,16 @@ impl Variable<'_> {
     }
 }
 
+/// A failed record: the error, and the record's length when its sizes fit so the walk can continue.
+type BadRecord = (Error, Option<usize>);
+
 fn read_variable(
     kind: StoreKind,
     head_len: usize,
     rest: &[u8],
-) -> Result<(Variable<'_>, usize), Error> {
-    let h = rest.get(..head_len).ok_or(Error::Truncated)?;
+) -> Result<(Variable<'_>, usize), BadRecord> {
+    let end = |e: Error| (e, None);
+    let h = rest.get(..head_len).ok_or(end(Error::Truncated))?;
     let (attr_at, size_at, auth) = match kind {
         StoreKind::Plain => (4, 8, None),
         StoreKind::Authenticated => (
@@ -186,29 +197,37 @@ fn read_variable(
             36,
             Some(AuthFields {
                 monotonic_count: u64::from_le_bytes(
-                    h[8..16].try_into().map_err(|_| Error::Truncated)?,
+                    h[8..16].try_into().map_err(|_| end(Error::Truncated))?,
                 ),
-                timestamp: EfiTime::from_bytes(h[16..32].try_into().map_err(|_| Error::Truncated)?),
+                timestamp: EfiTime::from_bytes(
+                    h[16..32].try_into().map_err(|_| end(Error::Truncated))?,
+                ),
                 pub_key_index: u32_at(h, 32),
             }),
         ),
     };
-    let name_size = usize::try_from(u32_at(h, size_at)).map_err(|_| Error::Truncated)?;
-    let data_size = usize::try_from(u32_at(h, size_at + 4)).map_err(|_| Error::Truncated)?;
-    let name_end = head_len.checked_add(name_size).ok_or(Error::Truncated)?;
-    let data_end = name_end.checked_add(data_size).ok_or(Error::Truncated)?;
-    let name_bytes = rest.get(head_len..name_end).ok_or(Error::Truncated)?;
-    let data = rest.get(name_end..data_end).ok_or(Error::Truncated)?;
-    let (name, after) = Utf16Str::parse_nul_terminated(name_bytes)?;
+    let name_size = usize::try_from(u32_at(h, size_at)).map_err(|_| end(Error::Truncated))?;
+    let data_size = usize::try_from(u32_at(h, size_at + 4)).map_err(|_| end(Error::Truncated))?;
+    let name_end = head_len
+        .checked_add(name_size)
+        .ok_or(end(Error::Truncated))?;
+    let data_end = name_end
+        .checked_add(data_size)
+        .ok_or(end(Error::Truncated))?;
+    let name_bytes = rest.get(head_len..name_end).ok_or(end(Error::Truncated))?;
+    let data = rest.get(name_end..data_end).ok_or(end(Error::Truncated))?;
+    // The sizes fit, so a bad name only spoils this record.
+    let skip = |e: Error| (e, Some(data_end));
+    let (name, after) = Utf16Str::parse_nul_terminated(name_bytes).map_err(skip)?;
     if !after.is_empty() {
-        return Err(Error::Invalid(
+        return Err(skip(Error::Invalid(
             "NameSize extends past the name's terminator",
-        ));
+        )));
     }
     let vendor = Guid::from_bytes(
         h[head_len - 16..head_len]
             .try_into()
-            .map_err(|_| Error::Truncated)?,
+            .map_err(|_| end(Error::Truncated))?,
     );
     Ok((
         Variable {
@@ -230,11 +249,15 @@ fn read_variable(
 #[must_use]
 pub fn locate(volume: &[u8], from: usize) -> Option<usize> {
     let mut at = from.checked_add(3)? & !3;
-    while at + STORE_HEADER_LEN <= volume.len() {
+    while volume
+        .len()
+        .checked_sub(at)
+        .is_some_and(|left| left >= STORE_HEADER_LEN)
+    {
         if Store::parse(&volume[at..]).is_ok() {
             return Some(at);
         }
-        at += 4;
+        at = at.checked_add(4)?;
     }
     None
 }

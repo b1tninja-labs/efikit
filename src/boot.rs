@@ -122,6 +122,7 @@ impl LoadAttributes {
 
 /// A parsed `EFI_LOAD_OPTION`.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct LoadOption<'a> {
     /// `Attributes`.
     pub attributes: LoadAttributes,
@@ -156,6 +157,7 @@ impl<'a> LoadOption<'a> {
 
 /// One device path node: `Type`, `SubType`, and the `Length - 4` bytes after the header.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Node<'a> {
     /// `Type`: 1 hardware, 2 ACPI, 3 messaging, 4 media, 5 BIOS boot, 0x7F end.
     pub node_type: u8,
@@ -209,6 +211,7 @@ pub fn device_path(bytes: &[u8]) -> impl Iterator<Item = Result<Node<'_>, Error>
 
 /// A Hard Drive media node (type 4, subtype 1, 42 bytes): **summary-only layout**.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct HardDrive {
     /// `PartitionNumber`.
     pub partition_number: u32,

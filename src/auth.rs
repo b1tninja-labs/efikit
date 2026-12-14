@@ -1,5 +1,6 @@
 //! Authenticated-variable descriptors (UEFI 2.11 8.2.3, 8.2.6, 32.2.4). The PKCS #7 blob is handed out as bytes;
-//! nothing here hashes or verifies (`signeddata` owns PKCS #7).
+//! nothing here hashes or verifies (`signeddata` owns PKCS #7). `EFI_VARIABLE_AUTHENTICATION_3` (the enhanced
+//! authentication form) is not supported: no parser for it exists, pending owner decision D3 in `ROADMAP.md`.
 
 use crate::sig::EfiTime;
 use crate::var::VariableName;
@@ -26,6 +27,7 @@ pub const EFI_CERT_TYPE_PKCS7_GUID: Guid = Guid::from_fields(
 
 /// A `WIN_CERTIFICATE` header and the bytes it covers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct WinCertificate<'a> {
     /// `wRevision` (0x0200 is the current value; not enforced).
     pub revision: u16,
@@ -84,12 +86,13 @@ impl<'a> WinCertificate<'a> {
 
 /// `EFI_VARIABLE_AUTHENTICATION_2`: a time stamp and a PKCS #7 `WIN_CERTIFICATE_UEFI_GUID`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AuthV2<'a> {
     /// The time stamp as received (16 bytes), for the digest input.
     pub timestamp_bytes: [u8; 16],
     /// The time stamp decoded; its pad fields are zero.
     pub timestamp: EfiTime,
-    /// The DER PKCS #7 `SignedData`, not parsed here.
+    /// The DER PKCS #7 `SignedData` (with or without its `ContentInfo` wrapper, 8.2.6), not parsed here.
     pub pkcs7: &'a [u8],
 }
 
@@ -134,8 +137,8 @@ impl<'a> AuthV2<'a> {
 
     /// The pieces the signed digest covers, in the order 8.2.6 gives them. Nothing is hashed.
     ///
-    /// The width of `Attributes` in the digest is **not stated** in the text read; this assumes the `UINT32` of the
-    /// `SetVariable` prototype.
+    /// 8.2.6 does not print the width of `Attributes`; it is taken to be the `UINT32` of the `SetVariable()` parameter
+    /// it names (8.2.3), which is an inference.
     #[must_use]
     pub fn digest_parts(
         &self,
@@ -156,12 +159,13 @@ impl<'a> AuthV2<'a> {
 
 /// The five inputs of the authenticated-variable digest (8.2.6), in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DigestParts<'a> {
     /// `VariableName` without its terminator.
     pub name: &'a [u8],
     /// `VendorGuid`.
     pub vendor: [u8; 16],
-    /// `Attributes`, assumed 4 bytes.
+    /// `Attributes`, 4 bytes (inferred from the `UINT32` parameter).
     pub attributes: [u8; 4],
     /// `TimeStamp`.
     pub timestamp: [u8; 16],
@@ -181,16 +185,4 @@ impl<'a> DigestParts<'a> {
             self.value,
         ]
     }
-}
-
-/// `EFI_VARIABLE_AUTHENTICATION_3` (and the enhanced-authentication attribute) is **refused**, pending owner
-/// decision D3 in `ROADMAP.md`.
-///
-/// # Errors
-///
-/// Always [`Error::Unsupported`].
-pub fn auth_v3(_buf: &[u8]) -> Result<(), Error> {
-    Err(Error::Unsupported(
-        "EFI_VARIABLE_AUTHENTICATION_3 is not supported",
-    ))
 }

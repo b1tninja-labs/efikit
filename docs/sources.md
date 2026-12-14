@@ -254,3 +254,19 @@ fields little-endian), and the `WIN_CERTIFICATE_UEFI_GUID` `CertType` matched `E
 **confirmed for type GUIDs and cert types on real data**. Not compared: the owner GUIDs inside entries. These are
 authenticated-variable update files, not a firmware `db`, so what a platform stores (no descriptor) was not seen. The
 3-byte `dbupdate.bin` is `Truncated`, as it should be. No `X509_SHA256` revocation list appeared.
+
+## Settled from the `uefi` collection (2026-12-13)
+
+Read from the local corpus. **GUID byte order:** UEFI 2.11 Appendix A says the `TimeLow`, `TimeMid` and
+`TimeHighAndVersion` fields are encoded little-endian and the rest as bytes; this replaces the "assumed" notes above.
+**`EFI_TIME` = 16 bytes** follows from the 8.3.1 fields and the 32.4.1.1 sizes 48/64/80. **X509_SM3:** 32.4.1.1 prints
+16 + 32 but the struct implies 16 + 48. **SHA-1** alone has no "header size is 0" sentence. **CHAR16** is UCS-2 unless
+stated otherwise (2.3.1). **8.2.6** prints no per-field width for the digest; `Attributes` is taken to be the `UINT32` of
+8.2.3, and the `SignedData` may come with or without its `ContentInfo`. **FFS (PI 1.9 Vol 3):** the header checksum covers
+all 32 bytes of `EFI_FFS_FILE_HEADER2` for large files (24 otherwise), with `State` and the file checksum as zero; the file
+checksum is "an 8-bit checksum of the file data" (the summing convention is not stated) or 0xAA; only the most significant
+true state bit has meaning (2.2.8.1); Figure 3.1 also shows `FFS_ATTRIB_DATA_ALIGNMENT2` at bit 1 (0x02). PI 1.10 changes
+nothing in these headers. **Still not stated:** whether `ExtEntrySize` includes its 4-byte prefix (PI 1.9 and 1.10 were
+searched; inclusive is the reading used). Table 3.1 of 3.3 also lists `devAuthBoot` (BS, RT). Real boot media checked the
+same day: Alpine and Debian ISOs store the x64 removable file as `BOOTX64.EFI` or `bootx64.efi` inside FAT, so lookups
+must ignore case; the Alpine El Torito image holds a byte-identical copy.

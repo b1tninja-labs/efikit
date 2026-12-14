@@ -7,7 +7,7 @@ and the EFI system partition's well-known paths. `no_std`, no dependencies, no `
 efikit **extracts** signature data and never verifies it: no hashing, no PKCS #7, no X.509. It never talks to firmware,
 `efivarfs` or the Windows API; the caller supplies the bytes (and, for the ESP, a file system view).
 
-Status: pre-release (`publish = false`). 36 of 37 obligations in `ROADMAP.md` are built and mutation-checked; what is
+Status: 0.1.0, not yet on crates.io. 36 of 37 obligations in `ROADMAP.md` are built and mutation-checked; what is
 unverified is listed in `docs/sources.md`.
 
 ## Use

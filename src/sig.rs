@@ -47,8 +47,8 @@ pub enum SignatureType {
     X509Sha384,
     /// `EFI_CERT_X509_SHA512_GUID`: `ToBeSignedHash` (64) then `EFI_TIME`.
     X509Sha512,
-    /// `EFI_CERT_X509_SM3_GUID`. The page prints 16 + 32 but the structure is a 32-byte hash and an
-    /// `EFI_TIME`; the size is therefore not checked.
+    /// `EFI_CERT_X509_SM3_GUID`. The text prints a size of 16 + 32, but the structure is a 32-byte hash and an
+    /// `EFI_TIME`, which implies 64; the size is therefore not checked.
     X509Sm3,
     /// `EFI_CERT_EXTERNAL_MANAGEMENT_GUID`: a pseudo-signature of one byte.
     ExternalManagement,
@@ -383,6 +383,7 @@ impl<'a> SignatureList<'a> {
 
 /// One `EFI_SIGNATURE_DATA`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Signature<'a> {
     /// `SignatureOwner`: the agent that added the entry.
     pub owner: Guid,
@@ -412,6 +413,7 @@ impl<'a> Iterator for Signatures<'a> {
 
 /// A revoked certificate: the hash of its To-Be-Signed part and when it was revoked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct X509Revocation<'a> {
     /// `SignatureOwner`.
     pub owner: Guid,

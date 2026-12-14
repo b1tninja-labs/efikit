@@ -51,8 +51,9 @@ impl Architecture {
     }
 }
 
-/// A read-only view of a FAT volume, supplied by the caller (fatkit sits behind it). Names are compared as the
-/// implementor decides: 8.3 names are stored upper case and long names are case sensitive (13.3.1.2).
+/// A read-only view of a FAT volume, supplied by the caller (fatkit sits behind it). **Path matching must be
+/// case-insensitive**: 8.3 names are stored upper case and FAT names are unique regardless of case (13.3.1.2), and real
+/// media store `BOOTX64.EFI` or `bootx64.efi` where the specification writes `BOOTx64.EFI`.
 pub trait FileSystem {
     /// Whether `path` (backslash separated, from the root) names a file.
     fn is_file(&self, path: &str) -> bool;

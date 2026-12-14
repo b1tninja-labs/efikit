@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased; `publish = false`)
+## 0.1.0 (not yet published)
 
 First usable state, not yet published.
 
@@ -14,5 +14,10 @@ First usable state, not yet published.
 - `esp`: removable-media boot file names and a lookup over a caller-supplied file system.
 - `efikit-cli`: `sigs`, `dbs`, `vars` and `boot` dump signature lists, the Secure Boot databases of a store, its variables
   and its boot options as JSON or a table (`docs/cli.md`).
+
+Before release, a review fixed: the FFS walk now follows the most significant state bit (files under construction are
+skipped, not returned); a variable store walk continues past a record with sound sizes and an unreadable name;
+`varstore::locate` no longer panics on a huge start offset; the CLI escapes and cuts text in tables, bounds its reading
+and output, reports corrupt boot data, and survives a closed pipe. Public structs and enums are `#[non_exhaustive]`.
 
 Open: a real VM NVRAM file has not been read (`store.real`). See `ROADMAP.md` and `docs/sources.md`.

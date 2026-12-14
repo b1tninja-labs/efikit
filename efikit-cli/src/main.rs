@@ -12,7 +12,10 @@
 //! certificates only as lengths. Lists longer than `--limit` (default 1000) are cut and the output says so
 //! (`"truncated":true`). Exit codes: 0 ok, 2 the input is not valid, 4 usage or I/O error.
 
+use std::ffi::OsString;
 use std::fmt::Write as _;
+use std::io::{Read as _, Write as _};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use efikit::Error;
@@ -28,6 +31,8 @@ const MAX_FILE: u64 = 64 * 1024 * 1024;
 /// Entries up to this many bytes are printed as hex (every hash type fits).
 const HEX_LIMIT: usize = 64;
 const DEFAULT_LIMIT: usize = 1000;
+/// The longest text a table cell or line shows; longer is cut and marked. A 64-byte hash is 128 characters.
+const MAX_CELL: usize = 128;
 const USAGE: &str = "usage: efikit-cli <sigs|dbs|vars|boot> <file> [--table] [--limit N]";
 const NOTE: &str = "nothing is verified: hashes, signatures and certificates are listed as stored";
 
@@ -88,7 +93,7 @@ impl V {
             Self::Null => Some("-".into()),
             Self::Bool(b) => Some(b.to_string()),
             Self::Num(n) => Some(n.to_string()),
-            Self::Str(s) => Some(s.clone()),
+            Self::Str(s) => Some(printable(s)),
             Self::Arr(_) | Self::Obj(_) => None,
         }
     }
@@ -167,13 +172,36 @@ fn grid(rows: &[V], indent: usize, out: &mut String) {
     }
 }
 
+/// Characters that could act on a terminal: controls and the bidirectional formatting marks.
+fn is_hazard(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// Text from the input made safe for a table: hazards shown escaped, long text cut.
+fn printable(s: &str) -> String {
+    let mut out = String::new();
+    for (n, c) in s.chars().enumerate() {
+        if n == MAX_CELL {
+            out.push_str("...");
+            break;
+        }
+        if is_hazard(c) {
+            let _ = write!(out, "\\u{{{:x}}}", c as u32);
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 fn json_str(s: &str, out: &mut String) {
     out.push('"');
     for c in s.chars() {
         match c {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
-            c if (c as u32) < 0x20 || c == '\u{7f}' => {
+            c if is_hazard(c) => {
                 let _ = write!(out, "\\u{:04x}", c as u32);
             }
             c => out.push(c),
@@ -335,6 +363,7 @@ fn store_head(l: &Loaded<'_>) -> Vec<(&'static str, V)> {
     let kind = match l.store.kind {
         StoreKind::Plain => "plain",
         StoreKind::Authenticated => "authenticated",
+        _ => "unknown",
     };
     vec![
         ("offset", V::n(l.offset)),
@@ -402,6 +431,10 @@ fn dbs(bytes: &[u8], ctx: &mut Ctx) -> Result<V, Error> {
                 continue;
             }
             seen[i] = true;
+            if found.len() == ctx.limit {
+                ctx.truncated = true;
+                continue;
+            }
             let (lists, error) = match database_v(v.data, ctx) {
                 Ok(lists) => (lists, V::Null),
                 Err(e) => (V::Arr(Vec::new()), V::s(e.to_string())),
@@ -471,11 +504,10 @@ fn option_v(v: &Variable<'_>, number: u16, ctx: &mut Ctx) -> V {
                 .collect(),
         );
     };
-    let nodes: Vec<V> = ctx
-        .cap(boot::device_path(o.file_path_list).map_while(Result::ok))
-        .iter()
-        .map(node_v)
-        .collect();
+    let mut path_error = V::Null;
+    let walk = boot::device_path(o.file_path_list)
+        .map_while(|node| node.map_err(|e| path_error = V::s(e.to_string())).ok());
+    let nodes: Vec<V> = ctx.cap(walk).iter().map(node_v).collect();
     let a = o.attributes;
     V::Obj(
         head.into_iter()
@@ -488,6 +520,7 @@ fn option_v(v: &Variable<'_>, number: u16, ctx: &mut Ctx) -> V {
                     V::s(o.description.chars().collect::<String>()),
                 ),
                 ("optional_data_len", V::n(o.optional_data.len())),
+                ("path_error", path_error),
                 ("path", V::Arr(nodes)),
             ])
             .collect(),
@@ -507,16 +540,20 @@ fn boot_cmd(bytes: &[u8], ctx: &mut Ctx) -> Result<V, Error> {
             .and_then(|v| boot::u16_value(v.data).ok())
             .map_or(V::Null, |n| V::Num(u64::from(n)))
     };
-    let order = find("BootOrder")
-        .and_then(|v| boot::u16_array(v.data).ok())
-        .map_or(V::Null, |it| {
-            V::Arr(
-                ctx.cap(it)
-                    .into_iter()
-                    .map(|n| V::Num(u64::from(n)))
-                    .collect(),
-            )
-        });
+    let mut order_error = V::Null;
+    let order = match find("BootOrder").map(|v| boot::u16_array(v.data)) {
+        None => V::Null,
+        Some(Ok(it)) => V::Arr(
+            ctx.cap(it)
+                .into_iter()
+                .map(|n| V::Num(u64::from(n)))
+                .collect(),
+        ),
+        Some(Err(e)) => {
+            order_error = V::s(e.to_string());
+            V::Null
+        }
+    };
     let mut options = Vec::new();
     for v in &global {
         if let Some(name) = VariableName::new(v.name) {
@@ -534,6 +571,7 @@ fn boot_cmd(bytes: &[u8], ctx: &mut Ctx) -> Result<V, Error> {
     let mut root = store_head(&l);
     root.extend([
         ("boot_order", order),
+        ("boot_order_error", order_error),
         ("boot_next", u16_of("BootNext")),
         ("boot_current", u16_of("BootCurrent")),
         ("timeout", u16_of("Timeout")),
@@ -546,20 +584,21 @@ fn boot_cmd(bytes: &[u8], ctx: &mut Ctx) -> Result<V, Error> {
 
 struct Args {
     command: String,
-    path: String,
+    path: PathBuf,
     table: bool,
     limit: usize,
 }
 
-fn parse_args(args: &[String]) -> Option<Args> {
-    let (command, path) = (args.first()?.clone(), args.get(1)?.clone());
+fn parse_args(args: &[OsString]) -> Option<Args> {
+    let command = args.first()?.to_str()?.to_owned();
+    let path = PathBuf::from(args.get(1)?);
     let (mut table, mut limit) = (false, None);
     let mut rest = args[2..].iter();
     while let Some(flag) = rest.next() {
-        match flag.as_str() {
+        match flag.to_str()? {
             "--table" if !table => table = true,
             "--limit" if limit.is_none() => {
-                let n: usize = rest.next()?.parse().ok()?;
+                let n: usize = rest.next()?.to_str()?.parse().ok()?;
                 if n == 0 {
                     return None;
                 }
@@ -576,18 +615,22 @@ fn parse_args(args: &[String]) -> Option<Args> {
     })
 }
 
-fn read_file(path: &str) -> std::io::Result<Vec<u8>> {
-    let len = std::fs::metadata(path)?.len();
-    if len > MAX_FILE {
+fn read_file(path: &Path) -> std::io::Result<Vec<u8>> {
+    // The bytes actually read are bounded: a device or a pipe reports a length of zero.
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(MAX_FILE + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_FILE {
         return Err(std::io::Error::other(format!(
             "larger than {MAX_FILE} bytes"
         )));
     }
-    std::fs::read(path)
+    Ok(bytes)
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let Some(a) = parse_args(&args) else {
         eprintln!("{USAGE}");
         return ExitCode::from(4);
@@ -599,7 +642,7 @@ fn main() -> ExitCode {
     let bytes = match read_file(&a.path) {
         Ok(b) => b,
         Err(e) => {
-            eprintln!("efikit-cli: {}: {e}", a.path);
+            eprintln!("efikit-cli: {}: {e}", a.path.display());
             return ExitCode::from(4);
         }
     };
@@ -629,8 +672,14 @@ fn main() -> ExitCode {
                 doc.json(&mut out);
                 out.push('\n');
             }
-            print!("{out}");
-            ExitCode::SUCCESS
+            // A reader that stops early (`| head`) is not an error.
+            match std::io::stdout().write_all(out.as_bytes()) {
+                Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => {
+                    eprintln!("efikit-cli: {e}");
+                    ExitCode::from(4)
+                }
+                _ => ExitCode::SUCCESS,
+            }
         }
         Ok(_) => ExitCode::from(2),
         Err(e) => {

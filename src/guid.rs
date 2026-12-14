@@ -1,8 +1,8 @@
 //! 128-bit GUIDs as they sit in a buffer.
 //!
-//! The specification prints a GUID as a C initialiser `{u32, u16, u16, {u8 x 8}}` (UEFI 2.11 32.4.1.1). This crate
-//! assumes the in-memory `EFI_GUID` layout: the first three fields little-endian, the last eight bytes in order. The
-//! text read does not state that byte order and no real image has confirmed it (`docs/sources.md`, "Unverified").
+//! The specification prints a GUID as a C initialiser `{u32, u16, u16, {u8 x 8}}` (UEFI 2.11 32.4.1.1); Appendix A says
+//! the first three fields are stored little-endian and the rest byte by byte. Real Microsoft-signed data agrees
+//! (`docs/sources.md`, "Real signature lists").
 
 use core::fmt;
 

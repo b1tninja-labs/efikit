@@ -29,6 +29,7 @@ pub const ATTRIB_CHECKSUM: u8 = 0x40;
 
 /// A parsed file: header fields and its data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct File<'a> {
     /// `Name`.
     pub name: Guid,
@@ -38,24 +39,46 @@ pub struct File<'a> {
     pub attributes: u8,
     /// The state bits with the erase polarity applied: a set bit is a true bit.
     pub state: u8,
-    /// `IntegrityCheck.Checksum.File` as stored (not verified: the summing rule is not stated precisely enough).
+    /// `IntegrityCheck.Checksum.File` as stored (not verified: the specification does not say how it sums).
     pub file_checksum: u8,
-    /// The bytes between the header and `Size`.
+    /// The bytes between the header and `Size`; empty when the header is not valid.
     pub data: &'a [u8],
 }
 
 impl File<'_> {
-    /// Whether the file is deleted or has an invalid header.
+    /// The most significant true state bit, which alone has meaning (2.2.8.1); 0 when none is true.
     #[must_use]
-    pub const fn is_dead(&self) -> bool {
-        self.state & (state::DELETED | state::HEADER_INVALID) != 0
+    pub const fn effective_state(&self) -> u8 {
+        highest_state(self.state)
+    }
+
+    /// Whether the data may be used: `DATA_VALID`, or `MARKED_FOR_UPDATE` (usable only while no other file of the same
+    /// name is `DATA_VALID`, which a caller must check, 2.2.8.5). A file under construction, deleted or with an invalid
+    /// header is not.
+    #[must_use]
+    pub const fn is_usable(&self) -> bool {
+        matches!(
+            self.effective_state(),
+            state::DATA_VALID | state::MARKED_FOR_UPDATE
+        )
+    }
+}
+
+const fn highest_state(bits: u8) -> u8 {
+    let bits = bits & 0x3f;
+    if bits == 0 {
+        0
+    } else {
+        0x80 >> bits.leading_zeros()
     }
 }
 
 /// Parse the file at the start of `buf`; return it and the offset (from `buf`) of the next file, 8-byte aligned.
 ///
-/// `erase_polarity` is the volume's `EFI_FVB2_ERASE_POLARITY`. The header checksum is verified: an 8-bit sum of the
-/// header with `State` and the file checksum taken as zero must be zero.
+/// `erase_polarity` is the volume's `EFI_FVB2_ERASE_POLARITY`. A header that is still under construction or marked
+/// invalid is not checksummed (2.2.5 does not) and its size is not trusted: the next file is taken to follow the
+/// header, and `data` is empty. Otherwise the header checksum is verified: an 8-bit sum of the header with `State`
+/// and the file checksum taken as zero must be zero.
 ///
 /// # Errors
 ///
@@ -64,6 +87,27 @@ impl File<'_> {
 pub fn parse(buf: &[u8], erase_polarity: bool) -> Result<(File<'_>, usize), Error> {
     let h = buf.get(..HEADER_LEN).ok_or(Error::Truncated)?;
     let attributes = h[19];
+    let raw_state = h[23];
+    let state = if erase_polarity {
+        !raw_state
+    } else {
+        raw_state
+    };
+    let header_only = matches!(
+        highest_state(state),
+        0 | state::HEADER_CONSTRUCTION | state::HEADER_INVALID
+    );
+    let mut file = File {
+        name: Guid::from_bytes(h[..16].try_into().map_err(|_| Error::Truncated)?),
+        file_type: h[18],
+        attributes,
+        state,
+        file_checksum: h[17],
+        data: &[],
+    };
+    if header_only {
+        return Ok((file, HEADER_LEN));
+    }
     if attributes & ATTRIB_LARGE_FILE != 0 {
         return Err(Error::Unsupported(
             "FFS large files (header2) are not supported",
@@ -84,28 +128,13 @@ pub fn parse(buf: &[u8], erase_polarity: bool) -> Result<(File<'_>, usize), Erro
     if sum != 0 {
         return Err(Error::Invalid("file header checksum is not zero"));
     }
-    let raw_state = h[23];
-    let state = if erase_polarity {
-        !raw_state
-    } else {
-        raw_state
-    };
+    file.data = &whole[HEADER_LEN..];
     let next = size.checked_add(7).ok_or(Error::Truncated)? & !7;
-    Ok((
-        File {
-            name: Guid::from_bytes(h[..16].try_into().map_err(|_| Error::Truncated)?),
-            file_type: h[18],
-            attributes,
-            state,
-            file_checksum: h[17],
-            data: &whole[HEADER_LEN..],
-        },
-        next,
-    ))
+    Ok((file, next))
 }
 
-/// Walk the files of a volume's data area. Free space (every byte equal to the erase pad) ends the walk; a dead
-/// file is skipped; any error ends it after being reported once.
+/// Walk the files of a volume's data area. Free space (every header byte equal to the erase value) ends the walk;
+/// files that are not usable ([`File::is_usable`]) are skipped; any error ends it after being reported once.
 pub fn files(area: &[u8], erase_polarity: bool) -> impl Iterator<Item = Result<File<'_>, Error>> {
     let pad = if erase_polarity { 0xff } else { 0x00 };
     let mut rest = area;
@@ -126,10 +155,9 @@ pub fn files(area: &[u8], erase_polarity: bool) -> impl Iterator<Item = Result<F
             match parse(rest, erase_polarity) {
                 Ok((file, next)) => {
                     rest = rest.get(next..).unwrap_or(&[]);
-                    if file.is_dead() {
-                        continue;
+                    if file.is_usable() {
+                        return Some(Ok(file));
                     }
-                    return Some(Ok(file));
                 }
                 Err(e) => {
                     rest = &[];
